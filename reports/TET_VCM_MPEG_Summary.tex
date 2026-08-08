@@ -1,0 +1,205 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage{fontspec}
+\setmainfont{Arial}
+\setsansfont{Arial}
+\usepackage{amsmath,booktabs,tabularx,array,longtable,xcolor,hyperref,fancyhdr,lastpage}
+\definecolor{reportblue}{HTML}{164E78}
+\definecolor{lightblue}{HTML}{EAF3F8}
+\definecolor{warningbg}{HTML}{FFF1D6}
+\definecolor{warningtext}{HTML}{8A3B12}
+\hypersetup{colorlinks=true,linkcolor=reportblue,urlcolor=reportblue,
+ pdftitle={Tóm tắt đánh giá TET--VCM theo MPEG--VCM}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small TET--VCM PoC}
+\rhead{\small MPEG--VCM Evaluation Summary}
+\cfoot{\small Trang \thepage/\pageref{LastPage}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\na}{\textbf{N/A}}
+
+\title{\color{reportblue}\bfseries BÁO CÁO TÓM TẮT\\[0.25em]
+ĐÁNH GIÁ TET--VCM THEO MPEG--VCM}
+\author{Kết quả PoC dựa trên Revised3 Reporting Template}
+\date{Ngày 03 tháng 08 năm 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\colorbox{lightblue}{\begin{minipage}{0.94\textwidth}
+\textbf{Kết luận điều hành.}
+Pipeline đã mã hóa và giải mã thực bằng VVenC 1.14.0/VVdeC 3.2.0 tại sáu QP
+22, 27, 32, 37, 42 và 47. TET làm tăng proxy mAP tại cả sáu điểm. Tuy nhiên,
+\textbf{chưa được phép kết luận bitrate saving}: đường rate--mAP anchor không
+đơn điệu vì mAP tại QP37 cao hơn QP32 dù BPP thấp hơn. Vì vậy BD-rate theo mAP
+được ghi là \na, không tiếp tục sử dụng con số dựa trên task loss trước đây.
+\end{minipage}}
+
+\vspace{0.6em}
+\colorbox{warningbg}{\begin{minipage}{0.94\textwidth}
+\color{warningtext}\textbf{Phạm vi bằng chứng.}
+Đây là PoC proxy trên BasketballPass, 10 frame task evaluation và pseudo-label
+từ SSDLite320. Đây không phải kết quả MPEG--VCM chính thức trên
+OpenImagesV6/FLIR/TVD/SFU-HW.
+\end{minipage}}
+
+\tableofcontents
+\newpage
+
+\section{Cấu hình và pipeline đánh giá}
+
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.8cm}X}
+\toprule
+Hạng mục & Thiết lập đã chạy \\
+\midrule
+Dữ liệu & 100 frame BasketballPass, letterbox 320$\times$320, YUV420, 50 fps \\
+Encoder & VVenC 1.14.0, preset medium, QPA off, 2 threads, CRA, intra period 48 \\
+Decoder & VVdeC 3.2.0 \\
+Điểm hoạt động & QP $\{22,27,32,37,42,47\}$ \\
+Anchor & Frame VVC đã giải mã \\
+Test & Frame VVC đã giải mã và hậu xử lý bằng checkpoint TET Q75 \\
+Task model & Frozen SSDLite320 MobileNet V3 Large \\
+Task metric & bbox mAP@[IoU=0.50:0.05:0.95], AP50, AP75; 101 recall points; maxDet=100 \\
+Rate metric & $\mathrm{BPP}=\mathrm{bitstream\ bits}/(NWH)$ \\
+Signal metrics & Y-, U-, V- và YUV-PSNR do VVenC đo trên 100 frame \\
+Runtime & Encode time, decoder-only time, TET time và tỷ số test/reference \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Luồng xử lý}
+
+\begin{enumerate}
+  \item Chuẩn hóa chuỗi đầu vào sang 320$\times$320 YUV420, 50 fps.
+  \item Mã hóa độc lập tại sáu QP và đo kích thước bitstream, PSNR, encode time.
+  \item Giải mã bằng VVdeC; đo decoder-only time.
+  \item Lấy 10 frame cách đều, chạy frozen SSDLite cho nhánh anchor.
+  \item Áp dụng TET Q75 rồi chạy cùng detector cho nhánh test.
+  \item Tính AP/mAP, lập đường BPP--mAP và kiểm tra tính đơn điệu trước BD-rate.
+  \item Điền kết quả vào \code{Revised3\_Reporting\_template\_filled.xlsm}.
+\end{enumerate}
+
+\section{Kết quả định lượng}
+
+\begin{table}[h]
+\centering
+\small
+\setlength{\tabcolsep}{4.2pt}
+\begin{tabular}{rrrrrrrr}
+\toprule
+QP & BPP & mAP A & mAP T & $\Delta$mAP & AP50 A/T & AP75 A/T & Y-PSNR \\
+\midrule
+22 & 0.183144 & 0.614559 & 0.629892 & +0.015333 & .9972/.9970 & .4660/.4654 & 43.62 \\
+27 & 0.089234 & 0.533122 & 0.656301 & +0.123180 & .7471/.9949 & .4715/.4494 & 39.47 \\
+32 & 0.043976 & 0.366868 & 0.385879 & +0.019010 & .5623/.5900 & .4008/.4344 & 35.89 \\
+37 & 0.022817 & 0.423714 & 0.438407 & +0.014693 & .7172/.7192 & .3600/.3925 & 32.91 \\
+42 & 0.011711 & 0.157491 & 0.170106 & +0.012615 & .3295/.3386 & .1491/.1917 & 30.22 \\
+47 & 0.006291 & 0.109429 & 0.111059 & +0.001630 & .2624/.2704 & .0556/.0562 & 27.91 \\
+\bottomrule
+\end{tabular}
+\caption{A: anchor VVC; T: VVC+TET. mAP dùng thang 0--1.}
+\end{table}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{rrrrrr}
+\toprule
+QP & U-PSNR & V-PSNR & Encode (s) & Decoder (ms/frame) & DecR \\
+\midrule
+22 & 46.51 & 45.10 & 65.722 & 4.20 & 1.173$\times$ \\
+27 & 43.54 & 41.65 & 38.104 & 4.10 & 1.168$\times$ \\
+32 & 41.18 & 39.03 & 29.847 & 4.00 & 1.183$\times$ \\
+37 & 39.31 & 37.00 & 18.100 & 3.10 & 1.241$\times$ \\
+42 & 37.66 & 34.72 & 13.899 & 5.80 & 1.125$\times$ \\
+47 & 35.80 & 32.49 & 9.296 & 21.30 & 1.051$\times$ \\
+\bottomrule
+\end{tabular}
+\caption{DecR là tổng thời gian VVdeC+TET chia cho decoder-only.}
+\end{table}
+
+\section{Phân tích so sánh}
+
+\begin{itemize}
+  \item TET tăng proxy mAP tại 6/6 QP. Mức tăng lớn nhất là +0.123180 tại QP27;
+  nhỏ nhất là +0.001630 tại QP47.
+  \item BPP giảm từ 0.183144 xuống 0.006291 và Y-PSNR giảm từ 43.62 dB xuống
+  27.91 dB khi QP tăng, phù hợp hành vi của codec.
+  \item AP50 gần bão hòa ở QP22, trong khi AP75 thấp hơn đáng kể. Định vị hộp
+  tại IoU cao nhạy với nén hơn khả năng phát hiện thô.
+  \item AP50 và AP75 không cùng tăng tại mọi QP. Vì vậy chỉ dùng một threshold
+  IoU có thể che khuất trade-off về độ chính xác định vị.
+  \item DecR lớn hơn 1 vì nhánh test gồm decoder và TET. Decoder mới được đo
+  một lượt/QP; chưa đủ để tuyên bố runtime theo CTC chính thức.
+\end{itemize}
+
+\section{Đánh giá BD-rate theo mAP}
+
+Với anchor $R_A(m)$, test $R_T(m)$ và miền mAP giao nhau $[m_L,m_H]$:
+\[
+\Delta_{BD}=100\left\{\exp\left[\frac{1}{m_H-m_L}
+\int_{m_L}^{m_H}\left(\ln R_T(m)-\ln R_A(m)\right)\,dm\right]-1\right\}\%.
+\]
+
+Trước tích phân, pipeline yêu cầu rate tăng nghiêm ngặt khi metric tăng. Dữ liệu
+anchor vi phạm điều kiện này:
+\[
+(\mathrm{BPP},mAP)_{QP32}=(0.043976,0.366868),\qquad
+(\mathrm{BPP},mAP)_{QP37}=(0.022817,0.423714).
+\]
+QP37 dùng ít bit hơn nhưng mAP cao hơn QP32, tạo đoạn đảo cục bộ. Kết quả đúng là:
+\[
+\boxed{\mathrm{BD\mbox{-}rate}_{mAP}=\mathrm{N/A}\quad
+\text{(non-monotonic rate--mAP curve)}}.
+\]
+
+Không loại QP32, làm trơn đường hoặc thay mAP bằng task loss chỉ để tạo một
+phần trăm thuận lợi. Nguyên nhân hợp lý nhất là phương sai lớn do chỉ có 10 frame
+và pseudo-label; giả thuyết này phải được kiểm tra bằng annotation chính thức.
+
+\section{Quan hệ với Revised3 Reporting Template}
+
+File \code{Revised3\_Reporting\_template\_filled.xlsm} giữ nguyên 9 sheet và
+VBA của template. Block Object Detection--100\% scale được điền như sau:
+\begin{itemize}
+  \item Reference: VVenC 1.14.0 PoC anchor; Test: VVenC+TET Q75.
+  \item BPP, mAP, Y/U/V-PSNR, Enc T, Dec T, EncR, DecR được điền từ phép đo.
+  \item Test PSNR là N/A vì chưa tạo chuỗi YUV sau TET đầy đủ 100 frame.
+  \item BD-rate và BD-PSNR là N/A thay vì lỗi \code{\#DIV/0!}/\code{\#VALUE!}.
+  \item Các scale và task chưa chạy được đánh dấu N/A, không dùng dữ liệu mẫu
+  của OpenImagesV6/FLIR/TVD để tạo kết luận giả.
+\end{itemize}
+
+\section{Điều kiện để có benchmark MPEG--VCM chính thức}
+
+\begin{longtable}{p{5.2cm}p{8.8cm}}
+\toprule
+Hạng mục & Việc cần hoàn thành \\
+\midrule
+Dataset và ground truth & OpenImagesV6/FLIR/TVD/SFU-HW theo CTC, annotation chính thức, toàn bộ test split \\
+Anchor & VTM-12.0 hoặc anchor/version được CTC hiện hành chỉ định, đúng cấu hình encode \\
+Task model & Đúng kiến trúc, weights, preprocessing và metric riêng của từng dataset \\
+Scale & Chạy đủ 100\% và các scale bắt buộc; không sao chép kết quả giữa scale \\
+Metric & OpenImagesV6/TVD theo metric CTC; FLIR/SFU-HW theo AP@[.50:.95] khi được quy định \\
+PSNR test & Sinh chuỗi test đầy đủ, chuyển màu/bit depth nhất quán và đo trên cùng frame \\
+Runtime & Warm-up, nhiều lần lặp, đồng bộ thiết bị, báo mean/median/p95 và phần cứng \\
+BD-rate & Đường hợp lệ, miền metric giao nhau, không ngoại suy; aggregation đúng template \\
+\bottomrule
+\end{longtable}
+
+\section{Kết luận báo cáo}
+
+Kết quả hiện tại chứng minh pipeline kỹ thuật hoạt động và cho thấy
+\textbf{tín hiệu cải thiện task metric proxy} của TET trên đoạn BasketballPass.
+Nó chưa chứng minh coding gain theo MPEG--VCM và chưa đủ để tuyên bố khả năng
+tổng quát hóa. Kết luận khoa học phù hợp là:
+
+\begin{quote}
+TET cải thiện proxy bbox mAP trên tất cả sáu điểm QP đã đo; tuy nhiên, do tập
+đánh giá nhỏ, pseudo-label và đường rate--mAP không đơn điệu, BD-rate chưa xác
+định được. Cần benchmark chính thức đầy đủ trước khi kết luận tiết kiệm bitrate.
+\end{quote}
+
+\end{document}

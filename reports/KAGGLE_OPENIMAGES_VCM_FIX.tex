@@ -1,0 +1,147 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage{fontspec}
+\setmainfont{Arial}
+\usepackage{amsmath,booktabs,tabularx,array,longtable,xcolor,hyperref,fancyhdr,lastpage}
+\definecolor{blue}{HTML}{164E78}
+\definecolor{light}{HTML}{EAF3F8}
+\definecolor{warn}{HTML}{9A3412}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue,
+ pdftitle={Sửa pipeline Kaggle OpenImages V6 theo MPEG--VCM}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.5em}
+\pagestyle{fancy}\fancyhf{}
+\lhead{Kaggle OpenImages V6}\rhead{MPEG--VCM Pipeline Fix}
+\cfoot{Trang \thepage/\pageref{LastPage}}
+\newcommand{\code}[1]{\texttt{#1}}
+\title{\color{blue}\bfseries SỬA PIPELINE KAGGLE OPENIMAGES V6\\THEO MPEG--VCM}
+\author{Tài liệu kiểm định và hướng dẫn tái lập}
+\date{03/08/2026}
+\begin{document}
+\maketitle
+
+\colorbox{light}{\begin{minipage}{0.94\textwidth}
+\textbf{Kết luận.} Source cũ chỉ là smoke test trên tensor và số giả. Source mới
+không tự tạo dataset, mAP hay bitrate; nó kiểm tra dataset Open Images V6 thật,
+yêu cầu đúng danh sách MPEG 5K, checkpoint detector OpenImages và VTM-12.0 CTC,
+sau đó chỉ tính BD-rate từ 12 điểm đo hợp lệ.
+\end{minipage}}
+
+\tableofcontents
+\newpage
+
+\section{Đầu vào đã xác minh}
+Dataset được gắn tại:
+\begin{center}
+\code{/kaggle/input/datasets/programmerrdai/open-images-v6}
+\end{center}
+Theo data card, dataset có các file validation bbox, image-level labels, class
+descriptions và hierarchy 600 boxable classes. Pipeline mới tìm file theo tên,
+kiểm tra schema CSV, lập chỉ mục ảnh bằng ImageID, mở và verify từng ảnh được
+chọn, đồng thời ghi SHA-256 của annotation.
+
+Dataset này \textbf{không tự cung cấp} ba tài sản MPEG sau:
+\begin{itemize}
+ \item danh sách chính xác 5.000 ảnh OpenImagesV6 được MPEG--VCM chọn;
+ \item VTM-12.0 EncoderApp/DecoderApp và cấu hình All-Intra CTC;
+ \item checkpoint detector cùng label map/preprocessing theo CTC.
+\end{itemize}
+Thiếu bất kỳ tài sản nào, publication gate trả FAIL thay vì dùng COCO weights.
+
+\section{Lỗi cũ và cách sửa}
+\begin{longtable}{p{4.0cm}p{5.0cm}p{5.0cm}}
+\toprule
+Lỗi cũ & Hệ quả & Cách sửa trong source mới \\
+\midrule
+Xóa \code{/kaggle/temp/dataset} & Có thể xóa dữ liệu và tạo trạng thái giả & Chỉ đọc mount Kaggle; output riêng trong \code{/kaggle/working} \\
+Một annotation giả, không có ảnh & Không phải OpenImages/SFU-HW & Kiểm tra CSV chính thức, ImageID, ảnh thật và checksum \\
+COCO pretrained weights & Sai category space so với 600 lớp OpenImages & Bắt buộc checkpoint/label map CTC; không fallback \\
+Hai ảnh tensor random & Không train trên dữ liệu hoặc codec & TET module tách riêng; train stage phải nhận reconstructed images thật \\
+Model gọi \code{train()} sau khi ``freeze'' & Có thể đổi hành vi normalization & Freeze parameter và giữ BatchNorm ở eval khi tính loss \\
+Đếm detection để tạo ``mAP'' & Không có TP/FP/IoU/PR curve & Metric phải lấy từ official Open Images evaluator với boxes và image labels \\
+Không chạy codec & Bitrate/VTM label không có bằng chứng & Publication gate kiểm tra VTM-12 EncoderApp/DecoderApp/config \\
+Mảng bitrate/mAP viết tay & BD-rate $-39.58\%$ được định trước & Sheet khởi tạo để trống; chỉ chấp nhận status=measured \\
+QP chỉ 22--37 & Không khớp tab Object Detection & Yêu cầu đúng 22/27/32/37/42/47 cho anchor và test \\
+Không validation curve & Có thể nội suy dữ liệu gãy & Kiểm tra rate, mAP, QP, overlap và monotonicity trước tích phân \\
+Tuyên bố tái lập thành công & Kết luận không có bằng chứng & PASS/FAIL publication gate và provenance trong JSON \\
+\bottomrule
+\end{longtable}
+
+\section{Metric khớp Reporting Template}
+Tab \code{Object\_Detection} dùng sáu điểm QP và các cột:
+\[
+\mathrm{BPP},\ mAP,\ Y/U/V\mbox{-}PSNR,\ EncT,\ DecT,\ EncR,\ DecR,
+\ \mathrm{BD\mbox{-}rate}_{mAP}.
+\]
+Với ảnh $i$ có kích thước $W_i\times H_i$ và bitstream $b_i$:
+\[
+\mathrm{BPP}=\frac{\sum_i b_i}{\sum_i W_iH_i}.
+\]
+OpenImages không được đánh giá như COCO một cách tùy ý. Official evaluator cần
+bbox annotation và image-level labels để xử lý đặc tính partially annotated và
+group-of. Giá trị ghi vào template dùng thang 0--100, phù hợp anchor mAP khoảng
+78.929 tại QP22 trong template.
+
+BD-rate test so với anchor:
+\[
+100\left\{\exp\left[\frac{1}{m_H-m_L}\int_{m_L}^{m_H}
+(\ln R_T(m)-\ln R_A(m))\,dm\right]-1\right\}\%.
+\]
+Source dùng cubic Bjontegaard sau validation nghiêm ngặt, phù hợp hàm
+\code{bdRateExtend} của template. Giá trị âm nghĩa là test tiết kiệm bitrate.
+
+\section{Cách chạy trên Kaggle}
+\begin{verbatim}
+python kaggle/openimages_vcm_pipeline.py audit-data \
+ --dataset-root /kaggle/input/datasets/programmerrdai/open-images-v6 \
+ --official-image-list /kaggle/input/ctc/openimages_mpeg_5k.txt
+
+python kaggle/openimages_vcm_pipeline.py check-tools \
+ --vtm-config /kaggle/input/ctc/encoder_intra_vtm12.cfg \
+ --detector-checkpoint /kaggle/input/ctc/openimages_detector.pt
+
+python kaggle/openimages_vcm_pipeline.py init-measurements \
+ --task-model CTC_MODEL --checkpoint-sha256 SHA256 \
+ --output /kaggle/working/tet_vcm/measurements.csv
+
+# Điền từ output thực của encoder/evaluator, rồi:
+python kaggle/openimages_vcm_pipeline.py evaluate-measurements \
+ --input /kaggle/working/tet_vcm/measurements.csv \
+ --output /kaggle/working/tet_vcm/bd_rate_summary.json
+\end{verbatim}
+
+\section{Publication gates}
+\begin{tabularx}{\textwidth}{Xc}
+\toprule
+Điều kiện & Bắt buộc \\
+\midrule
+Đúng 5.000 ImageID MPEG, có ảnh và annotation & Có \\
+Official Open Images evaluator và image-level labels & Có \\
+Detector/checkpoint/label map CTC, checksum cố định & Có \\
+VTM-12.0 All-Intra và đúng config CTC & Có \\
+Đủ sáu QP cho anchor/test, bitstream thực & Có \\
+PSNR/runtimes đo cùng tập ảnh và phần cứng được ghi & Có \\
+Rate--mAP monotonic, có miền giao nhau & Có \\
+Không dùng pseudo-label, dummy map hoặc số viết tay & Có \\
+\bottomrule
+\end{tabularx}
+
+\section{Trạng thái hiện tại}
+Code đã sửa đầy đủ các lỗi logic có thể sửa từ source. Tuy nhiên kết quả chính
+thức chưa thể được ``đảm bảo'' chỉ với dataset Kaggle: cần gắn thêm ba tài sản
+CTC nêu tại Mục 1 và thực sự chạy khoảng 60.000 phép encode ảnh
+(5.000 ảnh $\times$ 6 QP $\times$ 2 phương pháp, tùy thiết kế test).
+
+Kết quả chỉ được đưa vào XLSM/PDF khi \code{publication\_gate=PASS}. Trước đó,
+mọi BD-rate phải ghi N/A.
+
+\section{Nguồn chuẩn}
+\begin{itemize}
+ \item Open Images V6 download và annotation:
+ \url{https://storage.googleapis.com/openimages/web/download_v6.html}
+ \item Open Images official evaluation protocol:
+ \url{https://storage.googleapis.com/openimages/web/evaluation.html}
+ \item MPEG WG4 common test conditions:
+ \url{https://www.mpeg.org/structure/video-coding/}
+\end{itemize}
+\end{document}

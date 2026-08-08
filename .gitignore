@@ -1,0 +1,33 @@
+# Python environment
+.venv/
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# macOS
+.DS_Store
+
+# VS Code local files
+.vscode/*.log
+
+# Datasets and codec files
+/data/
+*.jpg
+*.jpeg
+*.png
+*.yuv
+*.266
+*.vvc
+
+# Training outputs
+outputs/
+checkpoints/
+tet_pool/*.pt
+tet_pool/*.pth
+tet_pool/*.npy
+
+# Logs
+*.log

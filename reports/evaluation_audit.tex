@@ -1,0 +1,563 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.25cm]{geometry}
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\setsansfont{Arial}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{amsmath}
+\usepackage{siunitx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{graphicx}
+\usepackage{float}
+
+\definecolor{reportblue}{HTML}{164E78}
+\definecolor{lightblue}{HTML}{EAF3F8}
+\definecolor{warning}{HTML}{9A3412}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=reportblue,
+  urlcolor=reportblue,
+  pdftitle={Báo cáo kiểm định đánh giá TET--VCM},
+  pdfauthor={TET--VCM PoC}
+}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\setlist[itemize]{leftmargin=1.5em,itemsep=0.2em,topsep=0.2em}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small TET--VCM PoC}
+\rhead{\small Báo cáo kiểm định đánh giá}
+\cfoot{\small Trang \thepage/\pageref{LastPage}}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\statusfail}{\textcolor{warning}{\textbf{Chưa tái lập}}}
+\newcommand{\statuspass}{\textcolor{reportblue}{\textbf{Đã kiểm chứng}}}
+
+\title{\color{reportblue}\textbf{BÁO CÁO KIỂM ĐỊNH VÀ CHUẨN HÓA\\
+ĐÁNH GIÁ MÔ HÌNH TET--VCM}}
+\author{Tóm tắt kỹ thuật và đánh giá khả năng tái lập}
+\date{Ngày 31 tháng 7 năm 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\begin{center}
+\colorbox{lightblue}{
+\begin{minipage}{0.91\textwidth}
+\textbf{Kết luận điều hành.}
+Mã nguồn hiện tại \emph{chưa tái lập} các kết quả được nêu trong báo cáo gốc.
+Các mức tiết kiệm bitrate \SI{39.0}{\percent}, \SI{29.4}{\percent},
+\SI{29.2}{\percent} và \SI{35.2}{\percent} chỉ được xem là số tham chiếu từ
+báo cáo, không phải kết quả đã được repository này xác minh. Pipeline hiện tại
+là một PoC JPEG--SSDLite quy mô nhỏ. Mã nguồn đã được bổ sung bộ tính BD-rate,
+kiểm tra QP và thống kê thời gian giải mã để sẵn sàng xử lý các phép đo chuẩn.
+Sau sweep riêng các checkpoint train Q30/Q50/Q75, \textbf{Q75 được chọn làm
+training quality tối ưu của PoC} theo balanced mean trên ba quality
+BasketballPass và FourPeople Q50.
+VVC sweep đã được mở rộng tới QP 22/27/32/37/42/47 và đánh giá bằng bbox mAP.
+Đường rate--mAP của PoC không đơn điệu, vì vậy BD-rate được ghi
+\textbf{không hợp lệ}, thay cho con số \(-7.81\%\) dựa trên task loss trước đây.
+\end{minipage}}
+\end{center}
+
+\tableofcontents
+\newpage
+
+\section{Mục tiêu kiểm định}
+
+Báo cáo này trả lời ba câu hỏi:
+\begin{itemize}
+  \item Pipeline hiện tại có đang chạy đúng giao thức đã mô tả trong báo cáo
+  gốc hay không?
+  \item Các con số cải thiện hiệu quả mã hóa đã được tái lập hay chưa?
+  \item Cần bổ sung những metric, dữ liệu và cấu hình nào để phép đánh giá có
+  thể kiểm chứng được?
+\end{itemize}
+
+Phạm vi kiểm tra gồm cấu hình, dataset, task model, codec, điểm hoạt động,
+metric chất lượng tác vụ, BD-rate, khả năng tổng quát hóa và thời gian giải mã.
+
+\section{Các tuyên bố cần tái lập}
+
+Các tuyên bố đầu vào được chuẩn hóa như Bảng~\ref{tab:claims}.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.1cm}
+>{\raggedright\arraybackslash}p{3.0cm}
+>{\raggedright\arraybackslash}X
+>{\raggedleft\arraybackslash}p{1.7cm}}
+\toprule
+Dataset & Task model & Tác vụ & Tiết kiệm bitrate tối đa \\
+\midrule
+JVET-CTC OpenImages & RetinaNet & Phát hiện đối tượng & \SI{39.0}{\percent} \\
+JVET-CTC OpenImages & Faster R-CNN & Phát hiện đối tượng & \SI{29.4}{\percent} \\
+JVET-CTC OpenImages & Mask R-CNN & Phân đoạn thể hiện & \SI{29.2}{\percent} \\
+SFU-HW & Cấu hình video chưa thấy khi train & Tổng quát hóa liên cấu hình &
+\SI{35.2}{\percent} \\
+\bottomrule
+\end{tabularx}
+\caption{Các kết quả tham chiếu cần được tái lập.}
+\label{tab:claims}
+\end{table}
+
+Ngoài ra, báo cáo gốc tuyên bố chi phí thời gian giải mã tăng không đáng kể
+trong thực tế. Để xác minh tuyên bố này cần đo riêng decoder time, không được
+dùng tổng thời gian chạy pipeline.
+
+\section{Kết quả kiểm tra repository hiện tại}
+
+\subsection{Sai khác so với giao thức báo cáo}
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{2.8cm}
+>{\raggedright\arraybackslash}p{4.4cm}
+>{\raggedright\arraybackslash}p{5.2cm}
+>{\raggedright\arraybackslash}p{1.8cm}}
+\toprule
+Hạng mục & Yêu cầu để tái lập báo cáo & Repository hiện tại & Trạng thái \\
+\midrule
+\endfirsthead
+\toprule
+Hạng mục & Yêu cầu để tái lập báo cáo & Repository hiện tại & Trạng thái \\
+\midrule
+\endhead
+Ảnh &
+JVET-CTC OpenImages và annotation chính thức &
+10 frame validation lấy từ BasketballPass &
+\statusfail \\
+Video &
+SFU-HW và các cấu hình codec theo điều kiện thử nghiệm chung &
+20 frame lấy mẫu từ FourPeople &
+\statusfail \\
+Task model &
+RetinaNet, Faster R-CNN và Mask R-CNN &
+SSDLite320 MobileNet V3 Large &
+\statusfail \\
+Codec &
+Codec ảnh/video và cấu hình anchor/test đúng báo cáo &
+JPEG surrogate bằng Pillow &
+\statusfail \\
+Điểm hoạt động &
+Ít nhất bốn QP theo common test condition &
+JPEG quality 30, 50 và 75; chỉ có ba điểm &
+\statusfail \\
+Metric tác vụ &
+Metric detection/instance segmentation chính thức &
+Pseudo-label retention, matched IoU, score và task loss &
+\statusfail \\
+Hiệu quả mã hóa &
+BD-rate trên đường rate--task metric &
+Mean byte và bits/pixel; chưa có BD-rate trong kết quả cũ &
+\statusfail \\
+Thời gian giải mã &
+Decoder-only, warm-up và nhiều lần lặp &
+\code{elapsed\_seconds} của toàn script &
+\statusfail \\
+\bottomrule
+\end{longtable}
+
+Các file JSON hiện tại đã ghi rõ đây là JPEG surrogate, pseudo-label
+diagnostic và ``not paper-equivalent''. Vì vậy, việc không dùng chúng để khẳng
+định kết quả paper là diễn giải đúng.
+
+\subsection{Kết quả PoC đang có}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{rrrrr}
+\toprule
+JPEG quality & Số frame &
+\(\overline{L}_{\mathrm{JPEG}}\) &
+\(\overline{L}_{\mathrm{JPEG+TET}}\) &
+\(\Delta L\) \\
+\midrule
+30 & 10 & 2.13789 & 2.11130 & \phantom{-}0.02659 \\
+50 & 10 & 1.84052 & 1.82476 & \phantom{-}0.01576 \\
+75 & 10 & 1.66808 & 1.67170 & -0.00362 \\
+\bottomrule
+\end{tabular}
+\caption{Kết quả cross-quality hiện có;
+\(\Delta L=L_{\mathrm{JPEG}}-L_{\mathrm{JPEG+TET}}\), giá trị dương là tốt hơn.}
+\end{table}
+
+Ở Q30 và Q50, task loss trung bình giảm nhẹ. Ở Q75, task loss tăng, nên hiệu
+ứng không nhất quán trên toàn bộ ba mức chất lượng. Mỗi mức chỉ có 10 frame,
+chưa đủ để thay thế benchmark chính thức.
+
+Trong đánh giá FourPeople chưa thấy khi train:
+\begin{itemize}
+  \item task loss trung bình JPEG là 1.66872;
+  \item task loss trung bình JPEG+TET là 1.68735;
+  \item mức cải thiện là \(-0.01863\), tức kết quả trung bình xấu đi;
+  \item chỉ 2 trên 20 frame có task loss được cải thiện;
+  \item retention recall trung bình không đổi.
+\end{itemize}
+
+Do đó, bằng chứng hiện tại \textbf{chưa xác nhận} tuyên bố tổng quát hóa
+\SI{35.2}{\percent}.
+
+\section{Bảng so sánh và trực quan hóa kết quả chạy lại}
+
+Hai evaluator Phase 7A và Phase 7B đã được chạy lại ngày 30 tháng 7 năm 2026
+với checkpoint iteration 20. Detector được đóng băng hoàn toàn
+(\(0\) tham số trainable). Bảng~\ref{tab:rerun} tổng hợp trực tiếp từ CSV mới.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Thiết lập & \(N\) & bpp &
+\(\bar L_J\) & \(\bar L_T\) & \(\Delta L\) &
+\(R_J\) & \(R_T\) & Frame tốt \\
+\midrule
+BasketballPass Q30 & 10 & 0.4851 & 2.1379 & 2.1113 &
+\phantom{-}0.02659 & 0.8900 & 0.8900 & 9/10 \\
+BasketballPass Q50 & 10 & 0.6273 & 1.8405 & 1.8248 &
+\phantom{-}0.01576 & 0.8683 & 0.8850 & 7/10 \\
+BasketballPass Q75 & 10 & 0.8778 & 1.6681 & 1.6717 &
+-0.00362 & 0.9017 & 0.9017 & 6/10 \\
+FourPeople Q50 & 20 & 0.7061 & 1.6687 & 1.6874 &
+-0.01863 & 0.9829 & 0.9829 & 2/20 \\
+\bottomrule
+\end{tabular}
+\caption{Bảng so sánh định lượng sau khi chạy lại.
+\(L_J\): JPEG task loss; \(L_T\): JPEG+TET task loss;
+\(\Delta L=L_J-L_T\); \(R\): retention recall.}
+\label{tab:rerun}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/cross_quality_task_loss.png}
+\caption{So sánh task loss JPEG và JPEG+TET tại ba mức JPEG quality. TET có
+lợi ở Q30, Q50 nhưng không có lợi ở Q75.}
+\label{fig:quality-loss}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/cross_quality_improvements.png}
+\caption{Ba hướng cải thiện theo quality. Task loss và matched score không
+đồng thời cải thiện ở mọi điểm, cho thấy trade-off giữa các diagnostic metric.}
+\label{fig:quality-improvements}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/cross_sequence_per_frame.png}
+\caption{Phân bố cải thiện task loss trên 20 frame FourPeople. Chỉ hai cột màu
+xanh có cải thiện; đường cam là trung bình \(-0.01863\).}
+\label{fig:sequence-frame}
+\end{figure}
+
+\subsection{Minh họa định tính bốn cột}
+
+Mỗi preview gồm ảnh gốc, ảnh tái tạo JPEG, ảnh JPEG+TET và phần sai khác được
+khuếch đại theo thiết lập của evaluator. Bounding box đến từ pseudo-label và
+prediction của SSDLite, do đó chỉ phục vụ kiểm tra trực quan PoC.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../outputs/phase7a/basketballpass_cross_quality/previews/q30/frame_0400_q30_phase7a_4col.png}
+\caption{Ví dụ cross-quality trên BasketballPass tại Q30.}
+\label{fig:preview-q30}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../outputs/phase7a/basketballpass_cross_quality/previews/q50/frame_0400_q50_phase7a_4col.png}
+\caption{Ví dụ cross-quality trên BasketballPass tại Q50 của checkpoint Q50
+ban đầu.}
+\label{fig:preview-q50}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../outputs/phase7b/fourpeople_q50/previews/frame_0000_phase7b_4col.png}
+\caption{Ví dụ cross-sequence trên FourPeople tại Q50.}
+\label{fig:preview-fourpeople}
+\end{figure}
+
+\section{Sweep quality huấn luyện và lựa chọn Q tối ưu}
+
+\subsection{Thiết kế thí nghiệm}
+
+Ba dataset reconstructed được tạo độc lập tại JPEG quality 30, 50 và 75 nhưng
+dùng cùng 30 frame train, 10 frame validation, pseudo-label và seed. Một TET
+riêng được train 50 iteration cho mỗi quality. Best checkpoint đều xuất hiện ở
+iteration 20. Mỗi checkpoint sau đó được đánh giá trên:
+\begin{itemize}
+  \item BasketballPass Q30, Q50 và Q75 (10 frame/điểm);
+  \item FourPeople Q50 chưa thấy khi train (20 frame).
+\end{itemize}
+
+\subsection{Ma trận kết quả}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrrrr}
+\toprule
+Quality train & BP Q30 & BP Q50 & BP Q75 & FourPeople Q50 \\
+\midrule
+Q30 & \phantom{-}0.01662 & \phantom{-}0.00857 & -0.00947 & -0.00221 \\
+Q50 & \phantom{-}0.02659 & \phantom{-}0.01576 & -0.00362 & -0.01863 \\
+\textbf{Q75} & \phantom{-}0.01369 & \phantom{-}0.01177 &
+\phantom{-}0.00914 & -0.00417 \\
+\bottomrule
+\end{tabular}
+\caption{Task-loss improvement \(\Delta L=L_{\mathrm{JPEG}}-
+L_{\mathrm{JPEG+TET}}\). Giá trị dương là tốt hơn.}
+\label{tab:quality-matrix}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/quality_sweep_heatmap.png}
+\caption{Heatmap đầy đủ của sweep quality train và điều kiện test.}
+\label{fig:quality-sweep}
+\end{figure}
+
+\subsection{Tiêu chí và kết luận lựa chọn}
+
+Tiêu chí chính được khai báo trước khi tổng hợp là trung bình đều của bốn điều
+kiện trong Bảng~\ref{tab:quality-matrix}. Tiêu chí này cho mỗi quality
+BasketballPass và unseen sequence một trọng số bằng nhau:
+\[
+S(Q_{\mathrm{train}})=\frac{1}{4}\sum_{e=1}^{4}\Delta L_e.
+\]
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+Hạng & Q train & Mean cùng sequence & Unseen & Balanced mean & Worst case \\
+\midrule
+1 & \textbf{75} & 0.01154 & -0.00417 & \textbf{0.00761} & -0.00417 \\
+2 & 50 & \textbf{0.01291} & -0.01863 & 0.00502 & -0.01863 \\
+3 & 30 & 0.00524 & \textbf{-0.00221} & 0.00338 & -0.00947 \\
+\bottomrule
+\end{tabular}
+\caption{Xếp hạng quality train. ``Unseen'' là FourPeople Q50.}
+\label{tab:quality-ranking}
+\end{table}
+
+\textbf{Chọn Q75 cho cấu hình PoC mặc định.} Q50 có mean cùng sequence cao
+nhất nhưng thất bại mạnh nhất trên FourPeople. Q30 tốt nhất riêng trên
+FourPeople nhưng suy giảm tại BasketballPass Q75. Q75 có balanced mean cao
+nhất, cải thiện ở cả ba quality cùng sequence, và worst case tốt hơn Q50.
+
+Một trade-off quan trọng là tại matched setting Q75, retention recall giảm
+0.01667 dù task loss cải thiện 0.00914. Vì tiêu chí chọn hiện tại ưu tiên task
+loss, Q75 vẫn đứng đầu; nếu retention recall là ràng buộc cứng thì chưa
+checkpoint nào đủ điều kiện để kết luận tối ưu.
+
+Đây là \emph{JPEG training quality tối ưu trong phạm vi PoC}, không phải codec
+QP tối ưu và không thay thế phép chọn QP theo BD-rate. Kết quả FourPeople của
+cả ba checkpoint vẫn âm, nên chưa được phép tuyên bố tổng quát hóa dương.
+
+\section{Thử nghiệm VVC QP và BD-rate trực tiếp}
+
+\subsection{Cấu hình chạy}
+
+Một pipeline VVC thực đã được chạy trên 100 frame BasketballPass
+\code{0400--0499}. Ảnh được letterbox về 320\(\times\)320, YUV420, 50 fps.
+Encoder là VVenC 1.14.0, preset medium, QPA tắt, hai luồng và QP
+22/27/32/37/42/47. Decoder là VVdeC 3.2.0. Task metric được tính trên 10 frame
+cách đều bằng frozen SSDLite320; nhánh test áp dụng checkpoint TET train Q75.
+Do target là pseudo-label, metric được ghi rõ là proxy bbox mAP@[.50:.95].
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{rrrrrrrr}
+\toprule
+QP & BPP & mAP A & mAP T & Y-PSNR & U-PSNR & V-PSNR & Enc s \\
+\midrule
+22 & .183144 & .614559 & .629892 & 43.6187 & 46.5147 & 45.0958 & 65.722 \\
+27 & .089234 & .533122 & .656301 & 39.4708 & 43.5363 & 41.6513 & 38.104 \\
+32 & .043976 & .366868 & .385879 & 35.8894 & 41.1767 & 39.0343 & 29.847 \\
+37 & .022817 & .423714 & .438407 & 32.9132 & 39.3108 & 36.9981 & 18.100 \\
+42 & .011711 & .157491 & .170106 & 30.2195 & 37.6584 & 34.7191 & 13.899 \\
+47 & .006291 & .109429 & .111059 & 27.9056 & 35.8000 & 32.4917 & 9.296 \\
+\bottomrule
+\end{tabular}
+\caption{Kết quả MPEG--VCM-style QP sweep. mAP A: VVC anchor; mAP T:
+VVC+TET. PSNR đo trên 100 frame; mAP là proxy trên 10 frame.}
+\label{tab:vvc-qp}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/vvc_rate_task_curve.png}
+\caption{Đường rate--task đo trực tiếp cho VVC anchor và VVC+TET Q75.}
+\label{fig:vvc-rate-task}
+\end{figure}
+
+\subsection{BD-rate và thời gian}
+
+Metric đưa vào BD-rate là bbox mAP@[.50:.95]. Anchor tại QP32 có mAP 0.366868
+nhưng QP37 lại có mAP 0.423714 dù BPP thấp hơn, nên đường không đơn điệu:
+\[
+\boxed{\Delta_{\mathrm{BD}}=\text{N/A (rate--mAP không hợp lệ)}}.
+\]
+Pipeline không làm trơn, loại điểm hoặc dùng task loss thay thế chỉ để tạo ra
+một phần trăm thuận lợi; cần annotation chính thức và đủ tập test.
+
+Trên sáu QP, decoder-only trung bình là 7.08 ms/frame. Khi cộng thời gian TET,
+nhánh test trung bình là 7.87 ms/frame, tương ứng overhead khoảng 11.1\%.
+Thời gian tuyệt đối của TET trung bình là 0.78 ms/frame. Decoder được đo một
+lượt/QP và TET là
+microbenchmark CPU, vì vậy cần nhiều lần lặp end-to-end và sequence lớn hơn
+trước khi đưa ra kết luận runtime chính thức.
+
+Đây chưa phải kết quả paper-equivalent: chỉ có một sequence, 10 frame task
+evaluation, pseudo-target và không có OpenImagesV6/FLIR/TVD cùng task model
+được MPEG--VCM quy định. BD-rate phải giữ N/A cho tới khi đường hợp lệ.
+
+\section{Bộ đánh giá đã được bổ sung}
+
+\subsection{BD-rate theo đường rate--task}
+
+Với đường anchor \(R_A(m)\), đường test \(R_T(m)\) và miền metric chung
+\([m_{\min},m_{\max}]\), BD-rate được tính theo:
+\begin{align}
+\Delta_{\mathrm{BD}}
+&=100\left[
+\exp\left(
+\frac{1}{m_{\max}-m_{\min}}
+\int_{m_{\min}}^{m_{\max}}
+\left(\ln R_T(m)-\ln R_A(m)\right)\,\mathrm{d}m
+\right)-1\right].
+\end{align}
+
+Quy ước dấu:
+\begin{itemize}
+  \item \(\Delta_{\mathrm{BD}}<0\): test tiết kiệm bitrate so với anchor;
+  \item \(\Delta_{\mathrm{BD}}=0\): hai đường có rate trung bình tương đương;
+  \item \(\Delta_{\mathrm{BD}}>0\): test cần bitrate cao hơn.
+\end{itemize}
+
+Mã mới dùng PCHIP trên log tự nhiên của bitrate nhằm hạn chế dao động không
+thực của phép khớp đa thức bậc ba toàn cục. Phép tích phân chỉ thực hiện trên
+miền metric giao nhau.
+
+\subsection{Kiểm tra QP và dữ liệu đầu vào}
+
+Mỗi đường rate--task phải thỏa mãn:
+\begin{itemize}
+  \item có ít nhất bốn QP phân biệt;
+  \item QP nằm trong miền hợp lệ 0--63;
+  \item không có QP trùng;
+  \item bitrate hữu hạn và lớn hơn 0;
+  \item metric hữu hạn và đơn điệu nghiêm ngặt sau khi sắp xếp;
+  \item hai đường anchor/test có miền metric giao nhau.
+\end{itemize}
+
+Điều kiện QP cụ thể, chẳng hạn 22, 27, 32, 37, chỉ là ví dụ. Khi tái lập paper,
+phải dùng đúng QP được quy định bởi common test condition tương ứng.
+
+\subsection{Thời gian giải mã}
+
+Nếu CSV có cột \code{decode\_time\_ms}, evaluator xuất số mẫu, trung bình,
+trung vị, phân vị 95 và overhead:
+\[
+\delta_t=100\left(\frac{\bar t_{\mathrm{test}}}
+{\bar t_{\mathrm{anchor}}}-1\right).
+\]
+
+Phép đo hợp lệ phải tách file I/O, preprocessing, task inference và visualization
+khỏi decoder; có warm-up; chạy lặp; cố định phần cứng, số luồng và codec build.
+
+\subsection{Các file triển khai}
+
+\begin{itemize}
+  \item \code{src/tet\_vcm/evaluation/bd\_rate.py}: BD-rate PCHIP, validation
+  QP và decode-time summary.
+  \item \code{scripts/evaluate\_bd\_rate.py}: CLI đọc CSV và xuất JSON.
+  \item \code{configs/bd\_rate\_input\_example.csv}: schema và dữ liệu mẫu.
+  \item \code{tests/test\_bd\_rate.py}: unit test cho dấu, độ chính xác và lỗi
+  đầu vào.
+  \item \code{reports/EVALUATION\_PROTOCOL.md}: hướng dẫn vận hành.
+\end{itemize}
+
+\section{Kiểm chứng phần code mới}
+
+Toàn bộ bộ test của dự án đã chạy thành công: \textbf{44/44 test pass}.
+Các test mới xác minh:
+\begin{itemize}
+  \item hai đường giống nhau cho BD-rate xấp xỉ \SI{0}{\percent};
+  \item khi toàn bộ bitrate của test bằng 70\% anchor, kết quả thu được đúng
+  \(-\SI{30}{\percent}\);
+  \item đường chỉ có ba QP bị từ chối;
+  \item QP trùng bị từ chối;
+  \item mean, median và p95 của decode time được tính đúng.
+\end{itemize}
+
+Kiểm tra CLI end-to-end trên CSV mẫu cho kết quả BD-rate
+\(-30.00000000000007\%\), sai số chỉ ở mức biểu diễn số thực.
+
+\section{Quy trình cần chạy để tái lập báo cáo}
+
+\begin{enumerate}[leftmargin=1.7em,itemsep=0.35em]
+  \item Chuẩn bị đúng JVET-CTC OpenImages, SFU-HW và annotation/split được chỉ
+  định.
+  \item Khóa revision và preprocessing của RetinaNet, Faster R-CNN và Mask
+  R-CNN; không thay đổi threshold giữa anchor và test.
+  \item Khóa codec build, command line, GOP/intra mode, chroma format, bit
+  depth, resolution và các QP theo common test condition.
+  \item Với từng dataset--sequence--task model--method--QP, ghi số bit thực từ
+  bitstream và metric tác vụ chính thức.
+  \item Đo decoder time riêng biệt với warm-up và nhiều lần lặp.
+  \item Tạo CSV gồm \code{dataset}, \code{task\_model}, \code{method},
+  \code{qp}, \code{bitrate}, \code{metric}; thêm
+  \code{decode\_time\_ms} nếu có.
+  \item Chạy:
+\end{enumerate}
+
+\begin{verbatim}
+.venv/bin/python scripts/evaluate_bd_rate.py \
+  --input measurements.csv \
+  --anchor anchor \
+  --test test \
+  --output outputs/metrics/bd_rate_summary.json
+\end{verbatim}
+
+Nên tính BD-rate theo từng sequence trước, sau đó tổng hợp theo đúng quy tắc
+của common test condition. Không nên gộp toàn bộ frame thành một đường duy nhất
+nếu giao thức benchmark yêu cầu báo cáo theo sequence/class.
+
+\section{Giới hạn và kết luận cuối cùng}
+
+Bộ tính metric mới không thể tự tạo ra những phép đo đang thiếu. Repository vẫn
+chưa chứa đúng dataset, ba task model, codec reference, bitstream tại các QP và
+annotation cần thiết. Vì vậy chưa thể tuyên bố đã tái lập bốn con số trong báo
+cáo gốc.
+
+\begin{center}
+\colorbox{lightblue}{
+\begin{minipage}{0.91\textwidth}
+\textbf{Trạng thái cuối cùng:}
+\begin{itemize}
+  \item Các kết quả paper: \statusfail.
+  \item Kết quả JPEG--SSDLite PoC: đã đọc và tổng hợp đúng theo file đầu ra.
+  \item Bộ tính BD-rate/QP/decode-time mới: \statuspass bằng unit test và CLI.
+  \item Sweep Q30/Q50/Q75: \statuspass; Q75 được chọn cho cấu hình PoC mặc định.
+  \item Bước tiếp theo bắt buộc: sinh measurements từ đúng benchmark và codec.
+\end{itemize}
+\end{minipage}}
+\end{center}
+
+\end{document}

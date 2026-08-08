@@ -1,0 +1,9 @@
+dataset,sequence,task_model,task_metric,method,qp,bitrate,metric,decode_time_ms
+example,all,RetinaNet,bbox_mAP_50_95,anchor,22,1000,0.90,10.0
+example,all,RetinaNet,bbox_mAP_50_95,anchor,27,700,0.80,9.8
+example,all,RetinaNet,bbox_mAP_50_95,anchor,32,450,0.70,9.7
+example,all,RetinaNet,bbox_mAP_50_95,anchor,37,250,0.60,9.6
+example,all,RetinaNet,bbox_mAP_50_95,test,22,700,0.90,10.1
+example,all,RetinaNet,bbox_mAP_50_95,test,27,490,0.80,10.0
+example,all,RetinaNet,bbox_mAP_50_95,test,32,315,0.70,9.9
+example,all,RetinaNet,bbox_mAP_50_95,test,37,175,0.60,9.8

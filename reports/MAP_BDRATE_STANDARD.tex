@@ -1,0 +1,124 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\usepackage{amsmath,booktabs,longtable,hyperref,xcolor}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue}
+\title{Giao thức đánh giá BD-rate theo mAP cho TET--VCM}
+\author{TET--VCM PoC}
+\date{03/08/2026}
+\begin{document}
+\maketitle
+
+\section{Phạm vi và nguyên tắc}
+Đánh giá rate--task phải dùng annotation ground truth chính thức, cùng tập test,
+cùng task model đóng băng, cùng tiền xử lý và cùng cấu hình codec cho mọi điểm.
+Pseudo-label chỉ tạo ra \emph{proxy mAP}; không được gọi là kết quả benchmark
+chính thức. Không dùng training loss, retention recall hoặc score trung bình làm
+trục chất lượng của BD-rate nếu tuyên bố cần kiểm chứng là BD-rate theo mAP.
+
+\section{Điểm hoạt động và rate}
+Bộ bốn QP JVET thông dụng là
+\[
+  \mathcal Q=\{22,27,32,37\}.
+\]
+Trong bảng đánh giá MPEG--VCM cho object detection, miền bitrate thấp được mở
+rộng bằng QP 42 và 47, tức $\{22,27,32,37,42,47\}$. Đây là lựa chọn phổ biến
+trong common test conditions, không phải quy
+luật bất biến cho mọi codec/profile. Khi tái lập một CTC cụ thể phải dùng đúng
+QP, GOP, intra period, frame rate, bit depth, chroma format, resolution, số
+frame và cấu hình encoder được CTC đó quy định. Anchor và test phải có cùng bộ
+QP. Rate video được đo từ bitstream thực:
+\[
+ R=\frac{8S_{\rm bytes}}{N/f_{\rm fps}}\quad[\mathrm{bit/s}],
+\]
+không ước lượng từ kích thước ảnh giải mã và không chỉ tính các frame được lấy
+mẫu để chạy detector.
+
+\section{mAP phát hiện đối tượng}
+Pipeline dùng headline COCO bounding-box AP: IoU từ 0.50 đến 0.95 với bước
+0.05, nội suy precision tại 101 mức recall và tối đa 100 detection trên mỗi
+ảnh. Với lớp $c$ và ngưỡng IoU $t$, prediction được xếp giảm dần theo confidence
+và ghép một--một với ground truth cùng lớp. Khi đó
+\[
+ AP_{c,t}=\frac1{101}\sum_{r\in\{0,.01,\ldots,1\}}
+ \max_{\tilde r\ge r}p_c(\tilde r),\qquad
+ mAP=\frac1{|C||T|}\sum_{c\in C}\sum_{t\in T}AP_{c,t}.
+\]
+Tập lớp $C$ gồm các lớp có ground truth trong tập đánh giá. Báo cáo nên kèm
+$AP_{50}$, $AP_{75}$, số ảnh, số lớp và maxDet. Với instance segmentation phải
+dùng mask AP thay cho bbox AP. Không lọc prediction bằng một confidence
+threshold tùy ý trước khi tính AP; AP cần toàn bộ ranking confidence (sau giới
+hạn maxDet chuẩn).
+
+\section{BD-rate trên mAP}
+Mỗi phương pháp tạo đường $(R_i,m_i)$ với ít nhất bốn điểm, trong đó $m_i$ là
+mAP và giá trị lớn hơn là tốt hơn. Pipeline nội suy đơn điệu PCHIP của
+$\ln R$ theo $m$ trên đúng miền chất lượng giao nhau
+$[m_L,m_H]$ rồi tính
+\[
+ \Delta_{BD}=100\left[\exp\left(
+ \frac1{m_H-m_L}\int_{m_L}^{m_H}
+ [\ln R_{test}(m)-\ln R_{anchor}(m)]\,dm
+ \right)-1\right]\%.
+\]
+Giá trị âm nghĩa là test tiết kiệm bitrate so với anchor. Không ngoại suy ngoài
+miền giao nhau. Rate phải dương; mAP hữu hạn trong $[0,1]$; các mAP trên mỗi
+đường phải đơn điệu nghiêm ngặt sau khi sắp theo chất lượng. Nếu đường bị gãy,
+trùng mAP hoặc không có miền giao nhau, cần báo lỗi và xem lại phép đo thay vì
+ép một con số BD-rate.
+
+\section{Thống kê và khả năng tái lập}
+Kết quả cuối cần báo cáo theo từng sequence/dataset và aggregation được CTC quy
+định; không gộp mọi detection của vài frame lấy mẫu rồi gọi là benchmark đầy
+đủ. Nên cố định seed và phiên bản model/weights, ghi commit của codec, command
+line, checksum checkpoint, hệ điều hành và phần cứng. Decoder time cần warm-up,
+nhiều lần lặp, đồng bộ thiết bị khi dùng GPU, và báo mean/median/p95. Thời gian
+TET post-processing phải tách khỏi decoder-only rồi mới báo overhead end-to-end.
+
+\section{Pipeline trong repository}
+\begin{verbatim}
+python scripts/evaluate_vvc_qp_sweep.py \
+  --qps 22 27 32 37 \
+  --manifest PATH_TO_OFFICIAL_MANIFEST.json \
+  --ground-truth official
+
+python scripts/prepare_measurements.py validate \
+  --input outputs/vvc_qp_sweep/measurements.csv
+
+python scripts/evaluate_bd_rate.py \
+  --input outputs/vvc_qp_sweep/measurements.csv \
+  --anchor anchor --test test --qp-profile mpeg-vcm6 \
+  --output outputs/vvc_qp_sweep/bd_rate_summary.json
+\end{verbatim}
+Manifest hiện có trong PoC là pseudo-label. Muốn chạy chẩn đoán nội bộ với nó
+phải ghi rõ \texttt{--ground-truth pseudo}; output sẽ đánh dấu đây không phải
+kết quả benchmark chính thức.
+
+\section{Checklist công bố}
+\begin{longtable}{p{0.64\textwidth}p{0.25\textwidth}}
+\toprule Hạng mục & Điều kiện \\ \midrule
+Annotation test chính thức, không rò rỉ train & Bắt buộc \\
+Task model/weights cố định ở mọi QP & Bắt buộc \\
+QP và cấu hình codec đúng CTC & Bắt buộc \\
+Bitrate lấy từ bitstream đầy đủ & Bắt buộc \\
+COCO bbox AP@[.50:.95] hoặc metric task được CTC chỉ định & Bắt buộc \\
+Ít nhất bốn điểm, miền mAP giao nhau, không ngoại suy & Bắt buộc \\
+AP50/AP75, số ảnh/lớp và provenance được lưu & Khuyến nghị mạnh \\
+Decoder-only và TET time đo tách biệt, nhiều lần lặp & Khuyến nghị mạnh \\
+\bottomrule
+\end{longtable}
+
+\begin{thebibliography}{9}
+\bibitem{itu-bd}
+ITU-T, \emph{Working practices using objective metrics for evaluation of video
+coding efficiency experiments}, HSTP-VID-WPOM, 2020.\\
+\url{https://www.itu.int/dms_pub/itu-t/opb/tut/T-TUT-ASC-2020-HSTP1-PDF-E.pdf}
+\bibitem{coco}
+T.-Y. Lin et al., \emph{Microsoft COCO: Common Objects in Context}, ECCV 2014.\\
+\url{https://cocodataset.org/}
+\bibitem{cocoeval}
+COCO API, reference implementation \texttt{COCOeval}.\\
+\url{https://github.com/cocodataset/cocoapi}
+\end{thebibliography}
+\end{document}

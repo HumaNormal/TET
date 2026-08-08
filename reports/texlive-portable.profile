@@ -1,0 +1,12 @@
+selected_scheme scheme-basic
+TEXDIR /tmp/texlive
+TEXMFCONFIG /tmp/texlive-user/texmf-config
+TEXMFHOME /tmp/texlive-user/texmf
+TEXMFLOCAL /tmp/texlive/texmf-local
+TEXMFSYSCONFIG /tmp/texlive/texmf-config
+TEXMFSYSVAR /tmp/texlive/texmf-var
+TEXMFVAR /tmp/texlive-user/texmf-var
+binary_x86_64-darwin 1
+instopt_adjustpath 0
+instopt_letter 0
+instopt_portable 1

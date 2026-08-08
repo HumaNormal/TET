@@ -1,0 +1,194 @@
+project:
+  name: tet_vcm_poc
+  experiment_name: mac_intel_smoke_test
+  seed: 42
+
+runtime:
+  device: cpu
+  cpu_threads: 2
+  num_workers: 0
+
+model:
+  name: ssdlite320_mobilenet_v3_large
+  weights: default
+  frozen: true
+  input_size: 320
+
+dataset:
+  train_images: 30
+  validation_images: 10
+
+codec:
+  type: jpeg_surrogate
+  # Q75 selected by the balanced Q30/Q50/Q75 + unseen-sequence sweep.
+  jpeg_quality: 75
+  jpeg_qualities: [95, 75, 50, 30]
+  subsampling: 2
+  optimize: false
+
+tet:
+  channels: 3
+  height: 16
+  width: 16
+
+  initialization: zeros
+  initialization_std: 0.001
+
+  clamp_output: true
+
+training:
+  batch_size: 1
+  iterations: 50
+  learning_rate: 0.00003
+  optimizer: adamw
+
+phase2a:
+  source_sequence_dir: data/original/BasketballPass_416x240_500
+  output_dataset_dir: data/mini_dataset/basketballpass_q75_official
+
+  frame_name_template: "frame_{index:04d}.png"
+
+  target_width: 320
+  target_height: 320
+  letterbox_fill: [114, 114, 114]
+
+  train_selection:
+    start: 0
+    end: 300
+    step: 10
+    expected_count: 30
+
+  validation_selection:
+    start: 400
+    end: 500
+    step: 10
+    expected_count: 10
+
+  jpeg_quality: 75
+
+  # COCO instances JSON with official annotations for every selected frame.
+  # This file is intentionally not bundled in the repository.
+  ground_truth:
+    annotations: data/annotations/basketballpass_official_instances.json
+
+paths:
+  data_root: data
+  output_root: outputs
+  codec_output_root: outputs/codec
+  checkpoint_root: checkpoints
+  tet_pool_root: tet_pool
+
+phase3:
+  dataset_dir: data/mini_dataset/basketballpass_q75_official
+  output_dir: outputs/phase3/basketballpass_q75_official
+
+  baseline_split: validation
+
+  classification_weight: 1.0
+  bbox_regression_weight: 1.0
+
+  require_non_empty_targets: true
+
+  prediction_score_threshold: 0.25
+  prediction_max_detections: 20
+  retention_iou_threshold: 0.50
+
+  preview_count: 10
+
+phase4:
+  dataset_dir: data/mini_dataset/basketballpass_q75_official
+  output_dir: outputs/phase4/basketballpass_q75_official
+  checkpoint_dir: checkpoints/tet
+
+  sample_split: train
+
+  demo_amplitude: 0.0156862745
+  visualization_gain: 20.0
+  overlay_gain: 40.0
+
+phase5:
+  dataset_dir: data/mini_dataset/basketballpass_q75_official
+  output_dir: outputs/quality_sweep/train_q75_official
+  checkpoint_dir: checkpoints/tet/quality_sweep/q75_official
+
+  train_split: train
+  validation_split: validation
+
+  iterations: 50
+  learning_rate: 0.0003
+  optimizer: adamw
+  weight_decay: 0.0
+
+  task_loss_weight: 1.0
+  tile_l2_weight: 0.01
+  tile_tv_weight: 0.001
+
+  gradient_clip_norm: 1.0
+
+  # 8/255: giới hạn biên độ mỗi phần tử TET.
+  max_tile_absolute_value: 0.031372549
+
+  validate_every: 10
+  log_every: 1
+
+  visualization_gain: 20.0
+
+phase5b:
+  dataset_dir: data/mini_dataset/basketballpass_q75_official
+  checkpoint_path: checkpoints/tet/quality_sweep/q75_official/phase5_best_tet.pt
+  output_dir: outputs/phase5b/basketballpass_q75_official
+
+  split: validation
+
+  prediction_score_threshold: 0.25
+  prediction_max_detections: 20
+  retention_iou_threshold: 0.50
+
+  preview_count: 10
+
+  overlay_gain: 40.0
+  overlay_alpha: 0.75
+
+phase7a:
+  dataset_dir: data/mini_dataset/basketballpass_q75_official
+  checkpoint_path: checkpoints/tet/quality_sweep/q75_official/phase5_best_tet.pt
+  output_dir: outputs/quality_sweep/eval_train_q75_official
+
+  split: validation
+
+  # Q75 được chọn bởi balanced cross-quality/cross-sequence sweep.
+  training_quality: 75
+
+  # Q30 và Q75 dùng để kiểm tra cross-quality generalization.
+  evaluation_qualities: [30, 50, 75]
+
+  prediction_score_threshold: 0.25
+  prediction_max_detections: 20
+  retention_iou_threshold: 0.50
+
+  preview_count_per_quality: 3
+
+  overlay_gain: 40.0
+  overlay_alpha: 0.75
+
+phase7b:
+  source_dir: data/original/FourPeople
+  sequence_name: FourPeople
+
+  checkpoint_path: checkpoints/tet/quality_sweep/q75_official/phase5_best_tet.pt
+  output_dir: outputs/quality_sweep/cross_sequence_train_q75_eval_q50
+
+  jpeg_quality: 50
+  image_size: 320
+  max_samples: 20
+
+  pseudo_label_score_threshold: 0.50
+
+  prediction_score_threshold: 0.25
+  prediction_max_detections: 20
+  retention_iou_threshold: 0.50
+
+  preview_count: 5
+
+  overlay_gain: 40.0
+  overlay_alpha: 0.75

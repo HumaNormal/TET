@@ -1,0 +1,13 @@
+\contentsline {section}{\numberline {1}Mục tiêu kiểm định}{2}{section.1}%
+\contentsline {section}{\numberline {2}Các tuyên bố cần tái lập}{2}{section.2}%
+\contentsline {section}{\numberline {3}Kết quả kiểm tra repository hiện tại}{2}{section.3}%
+\contentsline {subsection}{\numberline {3.1}Sai khác so với giao thức báo cáo}{2}{subsection.3.1}%
+\contentsline {subsection}{\numberline {3.2}Kết quả PoC đang có}{3}{subsection.3.2}%
+\contentsline {section}{\numberline {4}Bộ đánh giá đã được bổ sung}{3}{section.4}%
+\contentsline {subsection}{\numberline {4.1}BD-rate theo đường rate--task}{3}{subsection.4.1}%
+\contentsline {subsection}{\numberline {4.2}Kiểm tra QP và dữ liệu đầu vào}{4}{subsection.4.2}%
+\contentsline {subsection}{\numberline {4.3}Thời gian giải mã}{4}{subsection.4.3}%
+\contentsline {subsection}{\numberline {4.4}Các file triển khai}{4}{subsection.4.4}%
+\contentsline {section}{\numberline {5}Kiểm chứng phần code mới}{4}{section.5}%
+\contentsline {section}{\numberline {6}Quy trình cần chạy để tái lập báo cáo}{5}{section.6}%
+\contentsline {section}{\numberline {7}Giới hạn và kết luận cuối cùng}{5}{section.7}%
