@@ -1,0 +1,30 @@
+project:
+  name: tet_vcm_coco
+  experiment_name: coco_val2017_official_map
+  seed: 42
+
+runtime:
+  device: cpu
+  cpu_threads: 2
+  num_workers: 0
+
+model:
+  name: ssdlite320_mobilenet_v3_large
+  weights: COCO_V1
+  frozen: true
+
+# Required by the shared configuration loader; the COCO evaluator does not use
+# these experiment sections.
+dataset: {}
+codec: {}
+tet: {}
+training: {}
+paths: {}
+
+coco_evaluation:
+  image_dir: val2017
+  annotation_file: data/annotations/instances_val2017.json
+  output_dir: outputs/coco_val2017
+  task_model: SSDLite320_MobileNetV3_Large_COCO_V1
+  metric: bbox_mAP_50_95
+  metric_protocol: COCOeval bbox AP@[0.50:0.95], maxDets=100
