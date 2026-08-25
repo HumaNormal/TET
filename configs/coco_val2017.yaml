@@ -22,9 +22,9 @@ training: {}
 paths: {}
 
 coco_evaluation:
-  image_dir: val2017
-  annotation_file: data/annotations/instances_val2017.json
-  output_dir: outputs/coco_val2017
+  image_dir: /kaggle/input/openimages-subset/val2017
+  annotation_file: /kaggle/input/openimages-subset/annotations/instances_val2017.json
+  output_dir: /kaggle/working/outputs/coco_val2017
   task_model: SSDLite320_MobileNetV3_Large_COCO_V1
   metric: bbox_mAP_50_95
   metric_protocol: COCOeval bbox AP@[0.50:0.95], maxDets=100
