@@ -66,6 +66,7 @@ Run:
   --input measurements.csv \
   --anchor anchor \
   --test test \
+  --tet-mode \
   --output outputs/metrics/bd_rate_summary.json
 ```
 
@@ -76,6 +77,9 @@ Interpretation:
 - QP values, positive bitrate, monotonic metric samples, curve overlap, and
   duplicate QPs are validated before calculation.
 - Interpolation uses PCHIP over natural-log bitrate on the common metric range.
+- `--tet-mode` enforces the TET rate model: anchor and TET use the same
+  measured bitstream at each QP, so `bitstream_bits`, duration, and derived
+  bitrate must match; no side-information rate is permitted.
 - `decode_time_ms` is optional. If supplied for every point, the output includes
   mean, median, p95, and test-versus-anchor mean-time overhead.
 

@@ -15,9 +15,10 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 from tet_vcm.evaluation.bd_rate import (
     RateMetricPoint,
@@ -37,7 +38,7 @@ REQUIRED_COLUMNS = {
 }
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Calculate PCHIP BD-rate for task-performance curves."
     )
@@ -53,7 +54,15 @@ def parse_args() -> argparse.Namespace:
         "--qp-profile", choices=("any", "jvet4", "mpeg-vcm6"), default="any",
         help="Require any valid set, JVET {22,27,32,37}, or MPEG-VCM {22,...,47}.",
     )
-    return parser.parse_args()
+    parser.add_argument(
+        "--tet-mode",
+        action="store_true",
+        help=(
+            "Require TET post-processing provenance: anchor and test must use "
+            "the identical measured bitstream at every QP."
+        ),
+    )
+    return parser.parse_args(argv)
 
 
 def load_rows(path: Path) -> list[dict[str, str]]:
@@ -95,8 +104,61 @@ def points(rows: list[dict[str, str]]) -> list[RateMetricPoint]:
     ]
 
 
-def main() -> None:
-    args = parse_args()
+def validate_tet_bitstream_provenance(
+    anchor_rows: list[dict[str, str]],
+    test_rows: list[dict[str, str]],
+) -> None:
+    """Verify the zero-side-information rate model used by TET.
+
+    TET is applied after decoding, so it must not create a second encoded
+    stream. Anchor and test at the same QP therefore share bitstream size,
+    duration, and the bitrate derived from those measured values.
+    """
+
+    test_by_qp = {int(row["qp"]): row for row in test_rows}
+    for anchor in anchor_rows:
+        qp = int(anchor["qp"])
+        test = test_by_qp[qp]
+        try:
+            anchor_bits = int(anchor["bitstream_bits"])
+            test_bits = int(test["bitstream_bits"])
+            anchor_duration = float(anchor["duration_seconds"])
+            test_duration = float(test["duration_seconds"])
+        except (KeyError, TypeError, ValueError) as error:
+            raise ValueError(
+                "--tet-mode requires bitstream_bits and duration_seconds for "
+                f"both methods at QP{qp}."
+            ) from error
+        if (
+            anchor_bits <= 0
+            or test_bits <= 0
+            or anchor_duration <= 0
+            or test_duration <= 0
+        ):
+            raise ValueError(
+                "--tet-mode requires positive bitstream_bits and "
+                f"duration_seconds at QP{qp}."
+            )
+        if anchor_bits != test_bits or not math.isclose(
+            anchor_duration, test_duration, rel_tol=1e-12, abs_tol=1e-12
+        ):
+            raise ValueError(
+                f"TET anchor/test must share one encoded bitstream at QP{qp}; "
+                "bitstream_bits or duration_seconds differs."
+            )
+        measured_rate = anchor_bits / anchor_duration
+        for method, row in (("anchor", anchor), ("test", test)):
+            if not math.isclose(
+                float(row["bitrate"]), measured_rate, rel_tol=1e-9, abs_tol=1e-9
+            ):
+                raise ValueError(
+                    f"{method} bitrate at QP{qp} does not equal "
+                    "bitstream_bits / duration_seconds."
+                )
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    args = parse_args(argv)
     rows = load_rows(args.input)
     groups = group_rows(rows)
     comparisons: list[dict[str, Any]] = []
@@ -129,6 +191,8 @@ def main() -> None:
             metric_values = [float(row["metric"]) for row in anchor_rows + test_rows]
             if any(value < 0.0 or value > 1.0 for value in metric_values):
                 raise ValueError("mAP values must use the [0,1] scale.")
+        if args.tet_mode:
+            validate_tet_bitstream_provenance(anchor_rows, test_rows)
         try:
             measured_bd_rate = bd_rate(points(anchor_rows), points(test_rows))
             bd_status = "valid"
@@ -150,6 +214,11 @@ def main() -> None:
             "bd_rate_status": bd_status,
             "bd_rate_error": bd_error,
         }
+        if args.tet_mode:
+            result["rate_provenance"] = (
+                "shared measured bitstream_bits / duration_seconds; "
+                "TET side information = 0"
+            )
 
         if all(
             row.get("decode_time_ms", "").strip()
@@ -177,6 +246,7 @@ def main() -> None:
             "test versus anchor; negative values denote bitrate saving"
         ),
         "interpolation": "PCHIP over natural-log bitrate",
+        "tet_mode": args.tet_mode,
         "comparisons": comparisons,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
